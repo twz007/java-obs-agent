@@ -6,6 +6,7 @@ import io.obsagent.config.AgentConfig;
 import io.obsagent.data.ErrorRing;
 import io.obsagent.data.RequestMetricsRingBuffer;
 import io.obsagent.data.SlowCallRing;
+import io.obsagent.instr.MethodInstrumenter;
 import io.obsagent.instr.ServletMetricsInstrumentation;
 import io.obsagent.mcp.JdkHttpMcpServer;
 import io.obsagent.safety.PermissionGuard;
@@ -16,6 +17,7 @@ import io.obsagent.source.injvm.InJvmMetricsSource;
 import io.obsagent.source.injvm.InJvmTopologySource;
 import io.obsagent.source.injvm.LogCaptureAppender;
 import io.obsagent.source.injvm.ThreadSnapshotService;
+import io.obsagent.tools.InstrumentingTools;
 import io.obsagent.tools.ReadOnlyTools;
 import io.obsagent.tools.ToolRegistry;
 import java.lang.instrument.Instrumentation;
@@ -51,6 +53,12 @@ public final class AgentPremain {
     PermissionGuard guard = new PermissionGuard(cfg.isEnableInstrumentation());
     SensitiveScrubber scrub = new SensitiveScrubber(cfg.getScrubPatterns());
 
+    MethodInstrumenter methodInstrumenter = null;
+    if (inst != null) {
+      methodInstrumenter = new MethodInstrumenter(inst, System::currentTimeMillis);
+      InstrumentingTools.registerWatchMethod(tools, methodInstrumenter, guard, scrub);
+    }
+
     BiFunction<String, JsonNode, JsonNode> dispatcher = (method, params) -> {
       if ("initialize".equals(method)) return M.createObjectNode().put("protocolVersion","2024-11-05");
       if ("tools/list".equals(method)) return tools.toolsListJson();
@@ -69,7 +77,7 @@ public final class AgentPremain {
 
     if (inst != null) ServletMetricsInstrumentation.install(inst, metrics, slow, errors, cfg.getSlowThreshold());
 
-    Context ctx = new Context(cfg, reg, tools, server, guard, scrub);
+    Context ctx = new Context(cfg, reg, tools, server, guard, scrub, methodInstrumenter);
     return ctx;
   }
 
@@ -80,9 +88,10 @@ public final class AgentPremain {
     private final JdkHttpMcpServer mcpServer;
     private final PermissionGuard guard;
     private final SensitiveScrubber scrubber;
+    private final MethodInstrumenter methodInstrumenter;
     public Context(AgentConfig c, SourceRegistry r, ToolRegistry t, JdkHttpMcpServer s,
-        PermissionGuard g, SensitiveScrubber sc) {
-      this.cfg=c; this.registry=r; this.tools=t; this.mcpServer=s; this.guard=g; this.scrubber=sc;
+        PermissionGuard g, SensitiveScrubber sc, MethodInstrumenter mi) {
+      this.cfg=c; this.registry=r; this.tools=t; this.mcpServer=s; this.guard=g; this.scrubber=sc; this.methodInstrumenter=mi;
     }
     public SourceRegistry getRegistry() { return registry; }
     public ToolRegistry getTools() { return tools; }
@@ -90,5 +99,6 @@ public final class AgentPremain {
     public PermissionGuard getGuard() { return guard; }
     public SensitiveScrubber getScrubber() { return scrubber; }
     public AgentConfig getConfig() { return cfg; }
+    public MethodInstrumenter getMethodInstrumenter() { return methodInstrumenter; }
   }
 }
