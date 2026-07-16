@@ -1,0 +1,25 @@
+plugins {
+  id 'java'
+  id 'com.gradleup.shadow' version '8.3.5' apply false
+}
+
+subprojects {
+  apply plugin: 'java'
+  apply plugin: 'com.gradleup.shadow'
+
+  group = 'io.obsagent'
+  version = '0.1.0'
+
+  java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+    toolchain { languageVersion = JavaLanguageVersion.of(21) }
+  }
+
+  repositories { mavenCentral() }
+
+  test {
+    useJUnitPlatform()
+    testLogging { events 'FAILED','PASSED','SKIPPED' }
+  }
+}
