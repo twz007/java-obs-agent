@@ -10,7 +10,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.List;
 
-public final class LlmClient {
+public class LlmClient {
   private static final ObjectMapper M = new ObjectMapper();
   private final String baseUrl, apiKey, model;
   private final HttpClient http = HttpClient.newHttpClient();
@@ -19,8 +19,15 @@ public final class LlmClient {
     this.baseUrl = baseUrl; this.apiKey = apiKey; this.model = model;
   }
 
-  public record Msg(String role, String content) {
-    public ObjectNode toJson() { ObjectNode o = M.createObjectNode().put("role", role); if (content!=null) o.put("content", content); return o; }
+  public record Msg(String role, String content, String toolCallId, String name) {
+    public Msg(String role, String content) { this(role, content, null, null); }
+    public ObjectNode toJson() {
+      ObjectNode o = M.createObjectNode().put("role", role);
+      if (content!=null) o.put("content", content);
+      if (toolCallId!=null) o.put("tool_call_id", toolCallId);
+      if (name!=null) o.put("name", name);
+      return o;
+    }
   }
   public record ToolSpec(String name, String description, JsonNode parameters) {}
   public record ToolCall(String id, String name, JsonNode arguments) {}

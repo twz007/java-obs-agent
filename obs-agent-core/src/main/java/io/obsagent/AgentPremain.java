@@ -3,6 +3,8 @@ package io.obsagent;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.obsagent.chat.ChatEndpoint;
+import io.obsagent.chat.LlmClient;
 import io.obsagent.config.AgentConfig;
 import io.obsagent.data.ErrorRing;
 import io.obsagent.data.RequestMetricsRingBuffer;
@@ -108,6 +110,21 @@ public final class AgentPremain {
       return null;
     };
     JdkHttpMcpServer server = new JdkHttpMcpServer(cfg.getPort(), cfg.getToken(), dispatcher);
+    if (cfg.isChatEnabled()) {
+      LlmClient llm = new LlmClient(
+        cfg.getChatBaseUrl(),
+        cfg.getChatApiKey(),
+        cfg.getChatModel()
+      );
+      ChatEndpoint chatEndpoint = new ChatEndpoint(
+        llm,
+        tools,
+        guard,
+        scrub,
+        "You are an observability assistant. Use the provided tools to answer questions about the application's performance, logs, and behavior."
+      );
+      server.setChatHandler(chatEndpoint::handle);
+    }
     server.start();
 
     if (inst != null) ServletMetricsInstrumentation.install(inst, metrics, slow, errors, cfg.getSlowThreshold());

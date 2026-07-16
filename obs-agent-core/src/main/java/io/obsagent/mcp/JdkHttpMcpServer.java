@@ -12,12 +12,14 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.concurrent.ExecutorService;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 
 public final class JdkHttpMcpServer {
   private static final ObjectMapper M = new ObjectMapper();
   private final int configuredPort;
   private final String token;
   private final BiFunction<String, JsonNode, JsonNode> dispatcher;
+  private Function<JsonNode, JsonNode> chatHandler;
   private HttpServer server;
   private ExecutorService executor;
 
@@ -25,9 +27,14 @@ public final class JdkHttpMcpServer {
     this.configuredPort = port; this.token = token; this.dispatcher = dispatcher;
   }
 
+  public void setChatHandler(Function<JsonNode, JsonNode> handler) {
+    this.chatHandler = handler;
+  }
+
   public synchronized void start() throws IOException {
     server = HttpServer.create(new InetSocketAddress(configuredPort), 0);
     server.createContext("/mcp", this::handle);
+    server.createContext("/chat", this::handleChat);
     executor = java.util.concurrent.Executors.newFixedThreadPool(4);
     server.setExecutor(executor);
     server.start();
@@ -42,6 +49,30 @@ public final class JdkHttpMcpServer {
     if (server != null) {
       server.stop(0);
       if (executor != null) executor.shutdownNow();
+    }
+  }
+
+  private void handleChat(HttpExchange ex) throws IOException {
+    try {
+      if (token != null && !token.isBlank()) {
+        String auth = ex.getRequestHeaders().getFirst("Authorization");
+        String expected = "Bearer " + token;
+        if (auth == null || !MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), auth.getBytes(StandardCharsets.UTF_8))) {
+          write(ex, 401, err("unauthorized", -32001));
+          return;
+        }
+      }
+      if (chatHandler == null) {
+        write(ex, 404, err("chat not enabled", -32601));
+        return;
+      }
+      JsonNode req = M.readTree(ex.getRequestBody());
+      JsonNode result = chatHandler.apply(req);
+      write(ex, 200, result);
+    } catch (Throwable t) {
+      ObjectNode resp = M.createObjectNode();
+      resp.set("error", err("server error: " + t.getMessage(), -32603));
+      write(ex, 200, resp);
     }
   }
 

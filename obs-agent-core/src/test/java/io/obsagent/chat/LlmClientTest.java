@@ -48,4 +48,24 @@ class LlmClientTest {
     assertThat(r.toolCalls()).isEmpty();
     s.stop(0);
   }
+
+  @Test
+  void msgWithToolCallIdSerializesToolCallId() {
+    LlmClient.Msg toolResultMsg = new LlmClient.Msg("tool", "result content", "call_123", "get_answer");
+    var json = toolResultMsg.toJson();
+    assertThat(json.path("role").asText()).isEqualTo("tool");
+    assertThat(json.path("content").asText()).isEqualTo("result content");
+    assertThat(json.path("tool_call_id").asText()).isEqualTo("call_123");
+    assertThat(json.path("name").asText()).isEqualTo("get_answer");
+  }
+
+  @Test
+  void msgWithoutToolCallIdDoesNotIncludeIt() {
+    LlmClient.Msg userMsg = new LlmClient.Msg("user", "hello");
+    var json = userMsg.toJson();
+    assertThat(json.path("role").asText()).isEqualTo("user");
+    assertThat(json.path("content").asText()).isEqualTo("hello");
+    assertThat(json.has("tool_call_id")).isFalse();
+    assertThat(json.has("name")).isFalse();
+  }
 }
