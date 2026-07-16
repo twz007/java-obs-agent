@@ -1,5 +1,10 @@
 plugins { id 'com.gradleup.shadow' }
 
+test {
+  useJUnitPlatform()
+  jvmArgs '-Djdk.attach.allowAttachSelf=true'
+}
+
 dependencies {
   implementation 'net.bytebuddy:byte-buddy:1.14.18'
   implementation 'net.bytebuddy:byte-buddy-agent:1.14.18'
