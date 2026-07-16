@@ -3,6 +3,7 @@ package io.obsagent.config;
 import org.junit.jupiter.api.Test;
 import java.time.Duration;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class AgentConfigTest {
   @Test
@@ -32,5 +33,33 @@ class AgentConfigTest {
     AgentConfig c = AgentConfig.parseWithEnv("port=9000", env -> "OBSAGENT_PORT".equals(env) ? "7070" : null);
     // parseWithEnv(args, lookup): when an OBSAGENT_<UPPER> env var is present it overrides
     assertThat(c.getPort()).isEqualTo(7070);
+  }
+
+  @Test
+  void scrubPatternsIsImmutable() {
+    AgentConfig c = AgentConfig.parse("scrubPatterns=a;b");
+    assertThat(c.getScrubPatterns()).containsExactly("a", "b");
+    assertThatThrownBy(() -> c.getScrubPatterns().add("c"))
+        .isInstanceOf(UnsupportedOperationException.class);
+    assertThatThrownBy(() -> c.getScrubPatterns().set(0, "x"))
+        .isInstanceOf(UnsupportedOperationException.class);
+  }
+
+  @Test
+  void invalidValueThrowsWithKeyAndValue() {
+    assertThatThrownBy(() -> AgentConfig.parse("port=abc"))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("port")
+        .hasMessageContaining("abc");
+
+    assertThatThrownBy(() -> AgentConfig.parse("window=xyz"))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("window")
+        .hasMessageContaining("xyz");
+
+    assertThatThrownBy(() -> AgentConfig.parseWithEnv("port=1234", env -> "OBSAGENT_PORT".equals(env) ? "invalid" : null))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("OBSAGENT_PORT")
+        .hasMessageContaining("invalid");
   }
 }

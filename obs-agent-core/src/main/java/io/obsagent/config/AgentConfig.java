@@ -28,7 +28,7 @@ public final class AgentConfig {
     this.port = port; this.token = token; this.window = window; this.bucket = bucket;
     this.slowThreshold = slowThreshold; this.logBuffer = logBuffer;
     this.enableInstrumentation = enableInstrumentation; this.watchLimit = watchLimit;
-    this.watchTtl = watchTtl; this.scrubPatterns = scrubPatterns;
+    this.watchTtl = watchTtl; this.scrubPatterns = List.copyOf(scrubPatterns);
     this.chatEnabled = chatEnabled; this.chatApiKey = chatApiKey;
     this.chatBaseUrl = chatBaseUrl; this.chatModel = chatModel;
   }
@@ -54,27 +54,37 @@ public final class AgentConfig {
         String[] kv = pair.split("=", 2);
         if (kv.length != 2) continue;
         String k = kv[0].trim(), v = kv[1].trim();
-        switch (k) {
-          case "port" -> port = Integer.parseInt(v);
-          case "token" -> token = v;
-          case "window" -> window = parseDuration(v);
-          case "bucket" -> bucket = parseDuration(v);
-          case "slowThreshold" -> slowThreshold = parseDuration(v);
-          case "logBuffer" -> logBuffer = Integer.parseInt(v);
-          case "enableInstrumentation" -> enableInstrumentation = Boolean.parseBoolean(v);
-          case "watchLimit" -> watchLimit = Integer.parseInt(v);
-          case "watchTtl" -> watchTtl = parseDuration(v);
-          case "scrubPatterns" -> { for (String p : v.split(";")) if (!p.isBlank()) scrubPatterns.add(p); }
-          case "chat.apiKey" -> { chatApiKey = v; chatEnabled = v != null && !v.isBlank(); }
-          case "chat.base_url" -> chatBaseUrl = v;
-          case "chat.model" -> chatModel = v;
-          default -> {}
+        try {
+          switch (k) {
+            case "port" -> port = Integer.parseInt(v);
+            case "token" -> token = v;
+            case "window" -> window = parseDuration(v, k);
+            case "bucket" -> bucket = parseDuration(v, k);
+            case "slowThreshold" -> slowThreshold = parseDuration(v, k);
+            case "logBuffer" -> logBuffer = Integer.parseInt(v);
+            case "enableInstrumentation" -> enableInstrumentation = Boolean.parseBoolean(v);
+            case "watchLimit" -> watchLimit = Integer.parseInt(v);
+            case "watchTtl" -> watchTtl = parseDuration(v, k);
+            case "scrubPatterns" -> { for (String p : v.split(";")) if (!p.isBlank()) scrubPatterns.add(p); }
+            case "chat.apiKey" -> { chatApiKey = v; chatEnabled = v != null && !v.isBlank(); }
+            case "chat.base_url" -> chatBaseUrl = v;
+            case "chat.model" -> chatModel = v;
+            default -> {}
+          }
+        } catch (NumberFormatException e) {
+          throw new IllegalArgumentException("obs.agent: invalid value '" + v + "' for '" + k + "'", e);
         }
       }
     }
     // env override: OBSAGENT_PORT etc.
     String envPort = envLookup.apply("OBSAGENT_PORT");
-    if (envPort != null) port = Integer.parseInt(envPort);
+    if (envPort != null) {
+      try {
+        port = Integer.parseInt(envPort);
+      } catch (NumberFormatException e) {
+        throw new IllegalArgumentException("obs.agent: invalid value '" + envPort + "' for 'OBSAGENT_PORT'", e);
+      }
+    }
     String envToken = envLookup.apply("OBSAGENT_TOKEN");
     if (envToken != null) token = envToken;
     return new AgentConfig(port, token, window, bucket, slowThreshold, logBuffer,
@@ -82,12 +92,16 @@ public final class AgentConfig {
         chatApiKey, chatBaseUrl, chatModel);
   }
 
-  private static Duration parseDuration(String s) {
+  private static Duration parseDuration(String s, String key) {
     s = s.trim();
-    if (s.endsWith("ms")) return Duration.ofMillis(Long.parseLong(s.substring(0, s.length()-2)));
-    if (s.endsWith("s")) return Duration.ofSeconds(Long.parseLong(s.substring(0, s.length()-1)));
-    if (s.endsWith("m")) return Duration.ofMinutes(Long.parseLong(s.substring(0, s.length()-1)));
-    return Duration.ofSeconds(Long.parseLong(s));
+    try {
+      if (s.endsWith("ms")) return Duration.ofMillis(Long.parseLong(s.substring(0, s.length()-2)));
+      if (s.endsWith("s")) return Duration.ofSeconds(Long.parseLong(s.substring(0, s.length()-1)));
+      if (s.endsWith("m")) return Duration.ofMinutes(Long.parseLong(s.substring(0, s.length()-1)));
+      return Duration.ofSeconds(Long.parseLong(s));
+    } catch (NumberFormatException e) {
+      throw new IllegalArgumentException("obs.agent: invalid value '" + s + "' for '" + key + "'", e);
+    }
   }
 
   public int getPort() { return port; }
