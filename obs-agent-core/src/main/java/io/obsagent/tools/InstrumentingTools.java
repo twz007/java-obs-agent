@@ -22,10 +22,14 @@ public final class InstrumentingTools {
         String method = args.path("method").asText();
         var decision = guard.allow("watch_method");
         if (!decision.allowed()) return M.createObjectNode().put("error", decision.reason());
-        int limit = args.path("limit").asInt(5);
-        long ttlSec = args.path("ttl_seconds").asLong(10);
-        instr.watchMethod(cls, method, limit, Duration.ofSeconds(ttlSec));
-        try { Thread.sleep(Math.min(ttlSec * 1000, 2000)); } catch (InterruptedException ignored) {}
+        boolean hasLimit = args.has("limit");
+        boolean hasTtl = args.has("ttl_seconds");
+        if (hasLimit || hasTtl) {
+          int limit = args.path("limit").asInt(5);
+          long ttlSec = args.path("ttl_seconds").asLong(10);
+          instr.watchMethod(cls, method, limit, Duration.ofSeconds(ttlSec));
+          try { Thread.sleep(Math.min(ttlSec * 1000, 2000)); } catch (InterruptedException ignored) {}
+        }
         var caps = instr.captures(cls, method);
         ObjectNode out = M.createObjectNode();
         var arr = out.putArray("captures");

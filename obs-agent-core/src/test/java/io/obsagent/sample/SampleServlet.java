@@ -5,8 +5,15 @@ import java.io.IOException;
 
 @WebServlet("/order/*")
 public class SampleServlet extends HttpServlet {
+  private final OrderService orderService = new OrderService();
+
   @Override protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
-    if (req.getPathInfo() != null && req.getPathInfo().contains("slow")) { try { Thread.sleep(60);} catch (InterruptedException ignored){} }
-    resp.getWriter().write("ok");
+    String pathInfo = req.getPathInfo();
+    if (pathInfo != null && pathInfo.contains("slow")) {
+      String result = orderService.process(pathInfo);
+      resp.getWriter().write(result);
+    } else {
+      resp.getWriter().write("ok");
+    }
   }
 }
