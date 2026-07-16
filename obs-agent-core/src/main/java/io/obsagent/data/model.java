@@ -14,4 +14,6 @@ public final class model {
       long timestampMs) {}
   public record MethodTree(String className, String methodName, long durationMs,
       List<MethodTree> children) {}
+  public record WatchCapture(String className, String methodName, String args,
+      String returnValue, long durationMs, String thrown, long timestampMs) {}
 }
