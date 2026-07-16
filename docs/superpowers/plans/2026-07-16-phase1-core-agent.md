@@ -10,7 +10,7 @@
 
 ## Global Constraints
 
-- **Java target: 17** bytecode, built with JDK 17 toolchain. (JDK 21 is not installed locally; use JDK 17.0.2 at `D:/Program Files/Java/jdk-17.0.2`, produces identical Java 17 bytecode. Broadening to Java 8 for older JVMs is a follow-on; records used in source.) **All `./gradlew` commands run with `JAVA_HOME=/d/Program Files/Java/jdk-17.0.2`** (system default is JDK 8, which cannot build Java 17).
+- **Java target: 17** bytecode, built with JDK 21 toolchain (Oracle GraalVM 21.0.11 at `D:/Program files/graalvm-jdk-21_windows-x64_bin/graalvm-jdk-21.0.11+9.1`; matches the user current project ecosystem). Broadening to Java 8 for older JVMs is a follow-on; records used in source. **All `./gradlew` commands run with `JAVA_HOME="/d/Program files/graalvm-jdk-21_windows-x64_bin/graalvm-jdk-21.0.11+9.1"`** (system default is JDK 8, which cannot build Java 17).
 - **No host-classpath pollution:** the agent jar must be shaded with all deps relocated (ByteBuddy, Jackson, SLF4J). The agent's own classes load in an isolated classloader; only the premain bootstrap class touches the host.
 - **Servlet namespaces:** instrument BOTH `javax.servlet` and `jakarta.servlet`; each is a no-op if absent on classpath.
 - **Zero external store:** all Phase 1 data is in-JVM ring buffers.
@@ -118,7 +118,7 @@ subprojects {
   java {
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
-    toolchain { languageVersion = JavaLanguageVersion.of(17) }
+    toolchain { languageVersion = JavaLanguageVersion.of(21) }
   }
 
   repositories { mavenCentral() }
