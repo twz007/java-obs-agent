@@ -21,8 +21,7 @@ public final class ServletMetricsInstrumentation {
     METRICS = m; SLOW = s; ERRORS = e; SLOW_THRESHOLD_MS = slowThreshold.toMillis();
     AgentBuilder b = new AgentBuilder.Default()
         .disableClassFormatChanges()
-        .with(AgentBuilder.RedefinitionStrategy.RETRANSFORMATION)
-        .with(new AgentBuilder.Listener.StreamWriting(System.err));
+        .with(AgentBuilder.RedefinitionStrategy.RETRANSFORMATION);
     // javax.servlet
     b = b.type(ElementMatchers.named("javax.servlet.http.HttpServlet"))
         .transform((builder, td, cl, module, pd) -> builder.visit(Advice.to(ServletAdvice.class).on(ElementMatchers.named("service").and(ElementMatchers.takesArguments(2)))));
