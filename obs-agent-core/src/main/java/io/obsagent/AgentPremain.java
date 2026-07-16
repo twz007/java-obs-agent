@@ -32,6 +32,11 @@ public final class AgentPremain {
     catch (Throwable t) { System.err.println("[obs-agent] startup failed: " + t); }
   }
 
+  /** Dynamic attach entry point (VirtualMachine.loadAgent). Same startup as premain. */
+  public static void agentmain(String args, Instrumentation inst) {
+    premain(args, inst);
+  }
+
   public static Context buildAndStart(String args, Instrumentation inst) throws Exception {
     AgentConfig cfg = AgentConfig.parse(args);
     RequestMetricsRingBuffer metrics = new RequestMetricsRingBuffer(cfg.getWindow(), cfg.getBucket(), 1000, System::currentTimeMillis);
