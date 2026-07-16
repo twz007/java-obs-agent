@@ -4,13 +4,11 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
-import java.util.function.LongSupplier;
 
 public final class ErrorRing {
   private final int cap;
-  private final LongSupplier clock;
   private final Deque<model.ErrorRecord> deque = new ArrayDeque<>();
-  public ErrorRing(int cap, LongSupplier clock) { this.cap = cap; this.clock = clock; }
+  public ErrorRing(int cap) { this.cap = cap; }
   public synchronized void add(model.ErrorRecord e) {
     deque.addFirst(e);
     while (deque.size() > cap) deque.removeLast();

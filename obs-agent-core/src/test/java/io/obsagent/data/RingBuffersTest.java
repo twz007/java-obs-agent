@@ -30,8 +30,8 @@ class RingBuffersTest {
 
   @Test
   void slowAndErrorRingsKeepMostRecent() {
-    SlowCallRing slow = new SlowCallRing(3, clock);
-    ErrorRing err = new ErrorRing(3, clock);
+    SlowCallRing slow = new SlowCallRing(3);
+    ErrorRing err = new ErrorRing(3);
     for (int i = 0; i < 5; i++) {
       slow.add(new model.SlowCall("/x", 100 + i, "t" + i, i));
       err.add(new model.ErrorRecord("/x", "Ex", "t" + i, i, "m" + i));
@@ -39,5 +39,33 @@ class RingBuffersTest {
     assertThat(slow.recent(10)).hasSize(3);
     assertThat(slow.recent(10).get(0).traceId()).isEqualTo("t4"); // most recent first
     assertThat(err.recent(10)).hasSize(3);
+  }
+
+  @Test
+  void aggregatesIntoCurrentBucket() {
+    RequestMetricsRingBuffer rb = new RequestMetricsRingBuffer(Duration.ofSeconds(300),
+        Duration.ofSeconds(1), 1000, clock);
+    // Record 500 requests into the same second/bucket
+    now.set(0);
+    for (int i = 0; i < 500; i++) {
+      rb.record("/test", 10_000_000L, 200, i % 2 == 0 ? null : "err");
+    }
+    // Should have only 1 bucket, not 500
+    assertThat(rb.bucketCount("/test")).isEqualTo(1);
+    var snap = rb.snapshot("/test", Duration.ofSeconds(60));
+    assertThat(snap.count()).isEqualTo(500);
+    assertThat(snap.errorCount()).isEqualTo(250);
+
+    // Advance to next second, add 100 more
+    now.set(1000);
+    for (int i = 0; i < 100; i++) {
+      rb.record("/test", 10_000_000L, 200, null);
+    }
+    assertThat(rb.bucketCount("/test")).isEqualTo(2);
+
+    // Advance beyond window and verify eviction works
+    now.set(400_000); // 400 seconds later
+    var snap2 = rb.snapshot("/test", Duration.ofSeconds(300));
+    assertThat(snap2.count()).isZero();
   }
 }

@@ -2,11 +2,11 @@ package io.obsagent.data;
 
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Deque;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.function.LongSupplier;
 
 public final class RequestMetricsRingBuffer {
@@ -17,8 +17,8 @@ public final class RequestMetricsRingBuffer {
   private final ConcurrentHashMap<String, RouteState> routes = new ConcurrentHashMap<>();
 
   private static final class RouteState {
-    final ConcurrentLinkedDeque<long[]> buckets = new ConcurrentLinkedDeque<>(); // [bucketStartMs, count, errCount]
-    final ConcurrentLinkedDeque<Long> latencies = new ConcurrentLinkedDeque<>(); // ms
+    final Deque<long[]> buckets = new LinkedList<>(); // [bucketStartMs, count, errCount]
+    final Deque<Long> latencies = new LinkedList<>(); // ms
   }
 
   public RequestMetricsRingBuffer(Duration window, Duration bucket, int maxSamplesPerRoute, LongSupplier clock) {
@@ -28,13 +28,21 @@ public final class RequestMetricsRingBuffer {
 
   public void record(String route, long latencyNanos, int status, String error) {
     RouteState st = routes.computeIfAbsent(route, k -> new RouteState());
-    long nowMs = clock.getAsLong();
-    long bucketStart = nowMs - (nowMs % bucket.toMillis());
-    st.buckets.addLast(new long[]{bucketStart, 1, error != null ? 1 : 0});
-    st.latencies.addLast(latencyNanos / 1_000_000);
-    // cap latency reservoir
-    while (st.latencies.size() > maxSamplesPerRoute) st.latencies.pollFirst();
-    evict(st, nowMs);
+    synchronized (st) {
+      long nowMs = clock.getAsLong();
+      long bucketStart = nowMs - (nowMs % bucket.toMillis());
+      long[] lastBucket = st.buckets.peekLast();
+      if (lastBucket != null && lastBucket[0] == bucketStart) {
+        lastBucket[1]++;
+        if (error != null) lastBucket[2]++;
+      } else {
+        st.buckets.addLast(new long[]{bucketStart, 1, error != null ? 1 : 0});
+      }
+      st.latencies.addLast(latencyNanos / 1_000_000);
+      // cap latency reservoir
+      while (st.latencies.size() > maxSamplesPerRoute) st.latencies.pollFirst();
+      evict(st, nowMs);
+    }
   }
 
   private void evict(RouteState st, long nowMs) {
@@ -45,15 +53,17 @@ public final class RequestMetricsRingBuffer {
   public model.MetricsSnapshot snapshot(String route, Duration queryWindow) {
     RouteState st = routes.get(route);
     if (st == null) return new model.MetricsSnapshot(route, 0, 0, 0, 0, 0, 0);
-    long nowMs = clock.getAsLong();
-    long cutoff = nowMs - Math.min(queryWindow.toMillis(), window.toMillis());
-    long count = 0, errCount = 0;
-    for (long[] b : st.buckets) if (b[0] >= cutoff) { count += b[1]; errCount += b[2]; }
-    double qps = queryWindow.toSeconds() > 0 ? (double) count / queryWindow.toSeconds() : 0;
-    List<Long> lats = new ArrayList<>(st.latencies);
-    java.util.Collections.sort(lats);
-    return new model.MetricsSnapshot(route, count, errCount, qps,
-      percentile(lats, 0.50), percentile(lats, 0.95), percentile(lats, 0.99));
+    synchronized (st) {
+      long nowMs = clock.getAsLong();
+      long cutoff = nowMs - Math.min(queryWindow.toMillis(), window.toMillis());
+      long count = 0, errCount = 0;
+      for (long[] b : st.buckets) if (b[0] >= cutoff) { count += b[1]; errCount += b[2]; }
+      double qps = queryWindow.toSeconds() > 0 ? (double) count / queryWindow.toSeconds() : 0;
+      List<Long> lats = new ArrayList<>(st.latencies);
+      java.util.Collections.sort(lats);
+      return new model.MetricsSnapshot(route, count, errCount, qps,
+        percentile(lats, 0.50), percentile(lats, 0.95), percentile(lats, 0.99));
+    }
   }
 
   private static double percentile(List<Long> sorted, double q) {
@@ -71,5 +81,14 @@ public final class RequestMetricsRingBuffer {
           snap.count() > 0 ? (double) snap.errorCount() / snap.count() : 0, snap.p95Ms()));
     }
     return out;
+  }
+
+  // Package-private for testing only
+  int bucketCount(String route) {
+    RouteState st = routes.get(route);
+    if (st == null) return 0;
+    synchronized (st) {
+      return st.buckets.size();
+    }
   }
 }
