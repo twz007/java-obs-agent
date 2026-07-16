@@ -10,6 +10,7 @@ import io.obsagent.data.ErrorRing;
 import io.obsagent.data.RequestMetricsRingBuffer;
 import io.obsagent.data.SlowCallRing;
 import io.obsagent.instr.MethodInstrumenter;
+import io.obsagent.instr.MethodTracer;
 import io.obsagent.instr.ServletMetricsInstrumentation;
 import io.obsagent.mcp.JdkHttpMcpServer;
 import io.obsagent.safety.PermissionGuard;
@@ -69,9 +70,12 @@ public final class AgentPremain {
     SensitiveScrubber scrub = new SensitiveScrubber(cfg.getScrubPatterns());
 
     MethodInstrumenter methodInstrumenter = null;
+    MethodTracer methodTracer = null;
     if (inst != null) {
       methodInstrumenter = new MethodInstrumenter(inst, System::currentTimeMillis);
+      methodTracer = new MethodTracer(inst, System::currentTimeMillis);
       InstrumentingTools.registerWatchMethod(tools, methodInstrumenter, guard, scrub);
+      InstrumentingTools.registerTraceRequest(tools, methodTracer, guard, scrub);
     }
 
     BiFunction<String, JsonNode, JsonNode> dispatcher = (method, params) -> {
@@ -129,7 +133,7 @@ public final class AgentPremain {
 
     if (inst != null) ServletMetricsInstrumentation.install(inst, metrics, slow, errors, cfg.getSlowThreshold());
 
-    Context ctx = new Context(cfg, reg, tools, server, guard, scrub, methodInstrumenter);
+    Context ctx = new Context(cfg, reg, tools, server, guard, scrub, methodInstrumenter, methodTracer);
     return ctx;
   }
 
@@ -141,9 +145,10 @@ public final class AgentPremain {
     private final PermissionGuard guard;
     private final SensitiveScrubber scrubber;
     private final MethodInstrumenter methodInstrumenter;
+    private final MethodTracer methodTracer;
     public Context(AgentConfig c, SourceRegistry r, ToolRegistry t, JdkHttpMcpServer s,
-        PermissionGuard g, SensitiveScrubber sc, MethodInstrumenter mi) {
-      this.cfg=c; this.registry=r; this.tools=t; this.mcpServer=s; this.guard=g; this.scrubber=sc; this.methodInstrumenter=mi;
+        PermissionGuard g, SensitiveScrubber sc, MethodInstrumenter mi, MethodTracer mt) {
+      this.cfg=c; this.registry=r; this.tools=t; this.mcpServer=s; this.guard=g; this.scrubber=sc; this.methodInstrumenter=mi; this.methodTracer=mt;
     }
     public SourceRegistry getRegistry() { return registry; }
     public ToolRegistry getTools() { return tools; }
@@ -152,5 +157,6 @@ public final class AgentPremain {
     public SensitiveScrubber getScrubber() { return scrubber; }
     public AgentConfig getConfig() { return cfg; }
     public MethodInstrumenter getMethodInstrumenter() { return methodInstrumenter; }
+    public MethodTracer getMethodTracer() { return methodTracer; }
   }
 }
