@@ -945,6 +945,22 @@ public final class LogCaptureAppender extends AppenderBase<ILoggingEvent> {
   public List<model.LogEvent> snapshot() {
     synchronized (deque) { return new ArrayList<>(deque); }
   }
+
+  /** Attach to the Logback root logger if Logback is on the classpath; return null otherwise (no-op). */
+  public static LogCaptureAppender tryAttach(int cap) {
+    try {
+      Class.forName("ch.qos.logback.classic.LoggerContext");
+      ch.qos.logback.classic.LoggerContext ctx =
+          (ch.qos.logback.classic.LoggerContext) org.slf4j.LoggerFactory.getILoggerFactory();
+      LogCaptureAppender app = new LogCaptureAppender(cap);
+      app.setContext(ctx);
+      app.start();
+      ctx.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME).addAppender(app);
+      return app;
+    } catch (ClassNotFoundException | NoClassDefFoundError | ClassCastException e) {
+      return null;
+    }
+  }
 }
 ```
 
