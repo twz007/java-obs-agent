@@ -1,6 +1,5 @@
 package io.obsagent.data;
 
-import java.time.Duration;
 import java.util.List;
 
 public final class model {

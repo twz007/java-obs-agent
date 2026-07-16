@@ -23,7 +23,6 @@ import java.util.List;
 import java.util.function.BiFunction;
 
 public final class AgentPremain {
-  private static volatile Context CONTEXT;
   private static final ObjectMapper M = new ObjectMapper();
 
   public static void premain(String args, Instrumentation inst) {
@@ -71,7 +70,6 @@ public final class AgentPremain {
     if (inst != null) ServletMetricsInstrumentation.install(inst, metrics, slow, errors, cfg.getSlowThreshold());
 
     Context ctx = new Context(cfg, reg, tools, server, guard, scrub);
-    CONTEXT = ctx;
     return ctx;
   }
 
