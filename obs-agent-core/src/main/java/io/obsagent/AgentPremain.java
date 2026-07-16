@@ -1,0 +1,88 @@
+package io.obsagent;
+
+import io.obsagent.config.AgentConfig;
+import io.obsagent.data.*;
+import io.obsagent.instr.ServletMetricsInstrumentation;
+import io.obsagent.mcp.JdkHttpMcpServer;
+import io.obsagent.safety.PermissionGuard;
+import io.obsagent.safety.SensitiveScrubber;
+import io.obsagent.source.SourceRegistry;
+import io.obsagent.source.injvm.*;
+import io.obsagent.tools.ReadOnlyTools;
+import io.obsagent.tools.ToolRegistry;
+import java.lang.instrument.Instrumentation;
+import java.util.List;
+import java.util.function.BiFunction;
+import com.fasterxml.jackson.databind.JsonNode;
+
+public final class AgentPremain {
+  private static volatile Context CONTEXT;
+
+  public static void premain(String args, Instrumentation inst) {
+    try { buildAndStart(args, inst); }
+    catch (Throwable t) { System.err.println("[obs-agent] startup failed: " + t); }
+  }
+
+  public static Context buildAndStart(String args, Instrumentation inst) throws Exception {
+    AgentConfig cfg = AgentConfig.parse(args);
+    RequestMetricsRingBuffer metrics = new RequestMetricsRingBuffer(cfg.getWindow(), cfg.getBucket(), 1000, System::currentTimeMillis);
+    SlowCallRing slow = new SlowCallRing(cfg.getLogBuffer());
+    ErrorRing errors = new ErrorRing(cfg.getLogBuffer());
+    ThreadSnapshotService threads = new ThreadSnapshotService();
+
+    InJvmMetricsSource ms = new InJvmMetricsSource(metrics, slow, errors);
+    InJvmTopologySource top = new InJvmTopologySource(metrics);
+    LogCaptureAppender logApp = LogCaptureAppender.tryAttach(cfg.getLogBuffer());
+    InJvmLogSource ls = logApp == null ? null : new InJvmLogSource(logApp);
+
+    SourceRegistry reg = new SourceRegistry(
+      List.of(ms), ls == null ? List.of() : List.of(ls), List.of(), List.of(top));
+
+    ToolRegistry tools = new ToolRegistry();
+    ReadOnlyTools.registerAll(tools, reg, threads);
+
+    PermissionGuard guard = new PermissionGuard(cfg.isEnableInstrumentation());
+    SensitiveScrubber scrub = new SensitiveScrubber(cfg.getScrubPatterns());
+
+    BiFunction<String, JsonNode, JsonNode> dispatcher = (method, params) -> {
+      com.fasterxml.jackson.databind.ObjectMapper M = new com.fasterxml.jackson.databind.ObjectMapper();
+      if ("initialize".equals(method)) return M.createObjectNode().put("protocolVersion","2024-11-05");
+      if ("tools/list".equals(method)) return tools.toolsListJson();
+      if ("tools/call".equals(method)) {
+        String toolName = params.path("name").asText();
+        var decision = guard.allow(toolName);
+        if (!decision.allowed()) return M.createObjectNode().put("error", decision.reason());
+        JsonNode result = tools.call(toolName, params.path("arguments"));
+        return M.createObjectNode().set("content", result);
+      }
+      return null;
+    };
+    JdkHttpMcpServer server = new JdkHttpMcpServer(cfg.getPort(), cfg.getToken(), dispatcher);
+    server.start();
+
+    if (inst != null) ServletMetricsInstrumentation.install(inst, metrics, slow, errors, cfg.getSlowThreshold());
+
+    Context ctx = new Context(cfg, reg, tools, server, guard, scrub);
+    CONTEXT = ctx;
+    return ctx;
+  }
+
+  public static final class Context {
+    private final AgentConfig cfg;
+    private final SourceRegistry registry;
+    private final ToolRegistry tools;
+    private final JdkHttpMcpServer mcpServer;
+    private final PermissionGuard guard;
+    private final SensitiveScrubber scrubber;
+    public Context(AgentConfig c, SourceRegistry r, ToolRegistry t, JdkHttpMcpServer s,
+        PermissionGuard g, SensitiveScrubber sc) {
+      this.cfg=c; this.registry=r; this.tools=t; this.mcpServer=s; this.guard=g; this.scrubber=sc;
+    }
+    public SourceRegistry getRegistry() { return registry; }
+    public ToolRegistry getTools() { return tools; }
+    public JdkHttpMcpServer getMcpServer() { return mcpServer; }
+    public PermissionGuard getGuard() { return guard; }
+    public SensitiveScrubber getScrubber() { return scrubber; }
+    public AgentConfig getConfig() { return cfg; }
+  }
+}
