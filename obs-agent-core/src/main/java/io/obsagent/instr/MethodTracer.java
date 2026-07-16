@@ -27,24 +27,15 @@ public final class MethodTracer {
   public synchronized void traceMethods(String classPatternRegex, long ttlMs, int limit) {
     TraceState st = new TraceState(CLOCK.getAsLong() + ttlMs, limit);
     STATE = st;
+    // AgentBuilder.installOn with RETRANSFORMATION retransforms matching already-loaded classes
+    // (same as ServletMetricsInstrumentation). No explicit retransformClasses loop - that's a heavy
+    // JVMTI safepoint op per class and can hang on a live app.
     new AgentBuilder.Default()
         .disableClassFormatChanges()
         .with(AgentBuilder.RedefinitionStrategy.RETRANSFORMATION)
         .type(ElementMatchers.nameMatches(classPatternRegex))
         .transform((b, td, cl, module, pd) -> b.visit(Advice.to(TraceAdvice.class).on(ElementMatchers.isMethod().and(ElementMatchers.isVirtual()))))
         .installOn(inst);
-
-    // Retransform already loaded matching classes
-    for (Class<?> clazz : inst.getAllLoadedClasses()) {
-      if (clazz.getName().matches(classPatternRegex)) {
-        try {
-          inst.retransformClasses(clazz);
-        } catch (Exception ex) {
-          java.util.logging.Logger.getLogger("obs-agent").log(
-              java.util.logging.Level.WARNING, "Failed to retransform " + clazz.getName(), ex);
-        }
-      }
-    }
   }
 
   public List<model.MethodTree> captures() {
@@ -71,8 +62,9 @@ public final class MethodTracer {
     }
   }
 
-  // Per-thread frame: building tree node.
-  static final class Frame {
+  // Per-thread frame: building tree node. Public so the inlined ByteBuddy advice (running in
+  // target classes in other packages) can construct/access it - same reason STATE/CLOCK are public.
+  public static final class Frame {
     final String cls;
     final String method;
     final long startNanos;
@@ -87,50 +79,56 @@ public final class MethodTracer {
 
   static final ThreadLocal<Deque<Frame>> STACK = ThreadLocal.withInitial(ArrayDeque::new);
 
+  // --- Advice logic, encapsulated in public static methods. The INLINED advice (running in target
+  // classes in OTHER packages) only makes public static calls to these - it does NOT directly
+  // access MethodTracer's package-private fields (STACK/TraceState fields/Frame), which would
+  // IllegalAccessError from a cross-package target. ---
+  public static Object onEnter(String origin) {
+    TraceState st = STATE;
+    if (st == null) return null;
+    try {
+      int paren = origin.indexOf('(');
+      String beforeParen = paren > 0 ? origin.substring(0, paren) : origin;
+      int lastSpace = beforeParen.lastIndexOf(' ');
+      String classAndMethod = lastSpace >= 0 ? beforeParen.substring(lastSpace + 1) : beforeParen;
+      int dot = classAndMethod.lastIndexOf('.');
+      if (dot <= 0) return null;
+      Frame f = new Frame(classAndMethod.substring(0, dot), classAndMethod.substring(dot + 1), System.nanoTime());
+      STACK.get().push(f);
+      return f;
+    } catch (Throwable t) {
+      java.util.logging.Logger.getLogger("obs-agent").log(java.util.logging.Level.WARNING, "trace enter error", t);
+      return null;
+    }
+  }
+
+  public static void onExit(Object handle) {
+    if (!(handle instanceof Frame)) return;
+    Frame f = (Frame) handle;
+    try {
+      Deque<Frame> stack = STACK.get();
+      stack.pop(); // this frame
+      long durMs = (System.nanoTime() - f.startNanos) / 1_000_000;
+      model.MethodTree node = new model.MethodTree(f.cls, f.method, durMs, f.children);
+      if (stack.isEmpty()) {
+        // top-level invocation done -> capture if under limit + not expired
+        TraceState st = STATE;
+        LongSupplier clock = CLOCK;
+        if (st != null && clock != null && st.count.getAndIncrement() < st.limit && clock.getAsLong() < st.expiresAtMs) {
+          st.trees.add(node);
+        }
+      } else {
+        stack.peek().children.add(node); // child of caller
+      }
+    } catch (Throwable t) {
+      java.util.logging.Logger.getLogger("obs-agent").log(java.util.logging.Level.WARNING, "trace exit error", t);
+    }
+  }
+
   public static class TraceAdvice {
     @Advice.OnMethodEnter
-    static Frame enter(@Advice.Origin String origin) {
-      TraceState st = STATE;
-      if (st == null) return null;
-      try {
-        // Parse origin similar to MethodInstrumenter
-        int paren = origin.indexOf('(');
-        String beforeParen = paren > 0 ? origin.substring(0, paren) : origin;
-        int lastSpace = beforeParen.lastIndexOf(' ');
-        String classAndMethod = lastSpace >= 0 ? beforeParen.substring(lastSpace + 1) : beforeParen;
-        int dot = classAndMethod.lastIndexOf('.');
-        if (dot <= 0) return null;
-        String cls = classAndMethod.substring(0, dot);
-        String m = classAndMethod.substring(dot + 1);
-        Frame f = new Frame(cls, m, System.nanoTime());
-        STACK.get().push(f);
-        return f;
-      } catch (Throwable t) {
-        return null;
-      }
-    }
-
+    static Object enter(@Advice.Origin String origin) { return onEnter(origin); }
     @Advice.OnMethodExit
-    static void exit(@Advice.Enter Frame f) {
-      if (f == null) return;
-      try {
-        Deque<Frame> stack = STACK.get();
-        stack.pop(); // this frame
-        long durMs = (System.nanoTime() - f.startNanos) / 1_000_000;
-        model.MethodTree node = new model.MethodTree(f.cls, f.method, durMs, f.children);
-        if (stack.isEmpty()) {
-          // top-level invocation done -> capture if under limit + not expired
-          TraceState st = STATE;
-          LongSupplier clock = CLOCK;
-          if (st != null && clock != null && st.count.getAndIncrement() < st.limit && clock.getAsLong() < st.expiresAtMs) {
-            st.trees.add(node);
-          }
-        } else {
-          stack.peek().children.add(node); // child of caller
-        }
-      } catch (Throwable t) {
-        java.util.logging.Logger.getLogger("obs-agent").log(java.util.logging.Level.WARNING, "trace advice error", t);
-      }
-    }
+    static void exit(@Advice.Enter Object handle) { onExit(handle); }
   }
 }
