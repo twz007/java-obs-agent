@@ -1146,8 +1146,7 @@ public final class ServletMetricsInstrumentation {
     // javax.servlet
     b = b.type(ElementMatchers.named("javax.servlet.http.HttpServlet"))
         .transform((builder, td, cl, m2) -> builder.visit(Advice.to(ServletAdvice.class).on(ElementMatchers.named("service")
-            .and(ElementMatchers.takesArguments(2)))))
-        .asByteBuddyAgent();
+            .and(ElementMatchers.takesArguments(2)))));
     // jakarta.servlet
     b = b.type(ElementMatchers.named("jakarta.servlet.http.HttpServlet"))
         .transform((builder, td, cl, m2) -> builder.visit(Advice.to(ServletAdvice.class).on(ElementMatchers.named("service")
@@ -1174,7 +1173,7 @@ public final class ServletMetricsInstrumentation {
         if (err != null)
           ERRORS.add(new model.ErrorRecord(route, thrown.getClass().getSimpleName(), traceId,
               System.currentTimeMillis(), thrown.getMessage()));
-      } catch (Throwable ignore) { /* never break user code */ }
+      } catch (Throwable t) { java.util.logging.Logger.getLogger("obs-agent").log(java.util.logging.Level.WARNING, "servlet advice error", t); }
     }
     private static String routeOf(Object req) {
       try {
