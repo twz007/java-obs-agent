@@ -38,6 +38,13 @@ public final class AgentPremain {
     premain(args, inst);
   }
 
+  private static ObjectNode textBlock(String text) {
+    ObjectNode b = M.createObjectNode();
+    b.put("type", "text");
+    b.put("text", text);
+    return b;
+  }
+
   public static Context buildAndStart(String args, Instrumentation inst) throws Exception {
     AgentConfig cfg = AgentConfig.parse(args);
     RequestMetricsRingBuffer metrics = new RequestMetricsRingBuffer(cfg.getWindow(), cfg.getBucket(), 1000, System::currentTimeMillis);
@@ -80,10 +87,23 @@ public final class AgentPremain {
       if ("tools/call".equals(method)) {
         String toolName = params.path("name").asText();
         var decision = guard.allow(toolName);
-        if (!decision.allowed()) return M.createObjectNode().put("error", decision.reason());
-        JsonNode result = tools.call(toolName, params.path("arguments"));
-        result = scrub.scrubJson(result);
-        return M.createObjectNode().set("content", result);
+        ObjectNode callResult = M.createObjectNode();
+        callResult.put("isError", false);
+        com.fasterxml.jackson.databind.node.ArrayNode content = callResult.putArray("content");
+        try {
+          if (!decision.allowed()) {
+            callResult.put("isError", true);
+            content.add(textBlock(decision.reason()));
+          } else {
+            JsonNode result = tools.call(toolName, params.path("arguments"));
+            result = scrub.scrubJson(result);
+            content.add(textBlock(M.writeValueAsString(result)));
+          }
+        } catch (Throwable t) {
+          callResult.put("isError", true);
+          content.add(textBlock("tool error: " + t.getMessage()));
+        }
+        return callResult;
       }
       return null;
     };
