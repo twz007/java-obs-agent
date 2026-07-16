@@ -45,6 +45,41 @@ class JdkHttpMcpServerTest {
     } finally { server.stop(); }
   }
 
+  @Test
+  void echoesStringIdBack() throws Exception {
+    JdkHttpMcpServer server = new JdkHttpMcpServer(0, "tok", (method, params) -> M.createObjectNode().put("ok", true));
+    server.start();
+    try {
+      HttpClient c = HttpClient.newHttpClient();
+      ObjectNode req = M.createObjectNode().put("jsonrpc", "2.0").put("id", "abc").put("method", "test");
+      req.set("params", M.createObjectNode());
+      HttpResponse<String> r = c.send(HttpRequest.newBuilder(URI.create("http://localhost:" + server.port() + "/mcp"))
+          .header("Content-Type", "application/json").header("Authorization", "Bearer tok")
+          .POST(HttpRequest.BodyPublishers.ofString(M.writeValueAsString(req)))
+          .build(), HttpResponse.BodyHandlers.ofString());
+      JsonNode resp = M.readTree(r.body());
+      assertThat(resp.path("id").isTextual()).isTrue();
+      assertThat(resp.path("id").asText()).isEqualTo("abc");
+    } finally { server.stop(); }
+  }
+
+  @Test
+  void malformedJsonReturns200WithErrorEnvelope() throws Exception {
+    JdkHttpMcpServer server = new JdkHttpMcpServer(0, "tok", (m, p) -> M.createObjectNode());
+    server.start();
+    try {
+      HttpClient c = HttpClient.newHttpClient();
+      HttpResponse<String> r = c.send(HttpRequest.newBuilder(URI.create("http://localhost:" + server.port() + "/mcp"))
+          .header("Content-Type", "application/json").header("Authorization", "Bearer tok")
+          .POST(HttpRequest.BodyPublishers.ofString("this is not json"))
+          .build(), HttpResponse.BodyHandlers.ofString());
+      assertThat(r.statusCode()).isEqualTo(200);
+      JsonNode resp = M.readTree(r.body());
+      assertThat(resp.has("error")).isTrue();
+      assertThat(resp.path("error").path("code").asInt()).isEqualTo(-32603);
+    } finally { server.stop(); }
+  }
+
   private JsonNode call(int port, String token, String method, JsonNode params) throws Exception {
     ObjectNode req = M.createObjectNode().put("jsonrpc", "2.0").put("id", 1).put("method", method);
     req.set("params", params);
