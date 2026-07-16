@@ -451,8 +451,8 @@ class RingBuffersTest {
 
   @Test
   void slowAndErrorRingsKeepMostRecent() {
-    SlowCallRing slow = new SlowCallRing(3, clock);
-    ErrorRing err = new ErrorRing(3, clock);
+    SlowCallRing slow = new SlowCallRing(3);
+    ErrorRing err = new ErrorRing(3);
     for (int i = 0; i < 5; i++) {
       slow.add(new data.SlowCall("/x", 100 + i, "t" + i, i));
       err.add(new data.ErrorRecord("/x", "Ex", "t" + i, i, "m" + i));
@@ -787,8 +787,8 @@ class InJvmMetricsSourceTest {
   void readsFromRingBuffers() {
     AtomicLong now = new AtomicLong(0);
     RequestMetricsRingBuffer rb = new RequestMetricsRingBuffer(Duration.ofSeconds(60), Duration.ofSeconds(1), 1000, now::get);
-    SlowCallRing slow = new SlowCallRing(10, now::get);
-    ErrorRing err = new ErrorRing(10, now::get);
+    SlowCallRing slow = new SlowCallRing(10);
+    ErrorRing err = new ErrorRing(10);
     rb.record("/o", 5_000_000L, 200, null);
     slow.add(new model.SlowCall("/o", 5, "t1", 0));
     err.add(new model.ErrorRecord("/o", "Ex", "t1", 0, "m"));
@@ -1069,8 +1069,8 @@ class ServletMetricsInstrumentationTest {
   @Test
   void instrumentsServletAndRecordsMetrics() throws Exception {
     RequestMetricsRingBuffer rb = new RequestMetricsRingBuffer(Duration.ofSeconds(60), Duration.ofSeconds(1), 1000, System::currentTimeMillis);
-    SlowCallRing slow = new SlowCallRing(10, System::currentTimeMillis);
-    ErrorRing err = new ErrorRing(10, System::currentTimeMillis);
+    SlowCallRing slow = new SlowCallRing(10);
+    ErrorRing err = new ErrorRing(10);
     ServletMetricsInstrumentation.install(ByteBuddyAgent.install(), rb, slow, err, Duration.ofMillis(50));
 
     Server server = new Server(0);
@@ -1405,7 +1405,7 @@ class ToolRegistryTest {
     RequestMetricsRingBuffer rb = new RequestMetricsRingBuffer(Duration.ofSeconds(60), Duration.ofSeconds(1), 1000, System::currentTimeMillis);
     rb.record("/order", 3_000_000L, 200, null);
     SourceRegistry reg = new SourceRegistry(
-      List.of(new InJvmMetricsSource(rb, new SlowCallRing(10, System::currentTimeMillis), new ErrorRing(10, System::currentTimeMillis))),
+      List.of(new InJvmMetricsSource(rb, new SlowCallRing(10), new ErrorRing(10))),
       List.of(), List.of(), List.of(new InJvmTopologySource(rb)));
     ToolRegistry tools = new ToolRegistry();
     ReadOnlyTools.registerAll(tools, reg, new ThreadSnapshotService());
@@ -1722,8 +1722,8 @@ public final class AgentPremain {
   public static Context buildAndStart(String args, Instrumentation inst) throws Exception {
     AgentConfig cfg = AgentConfig.parse(args);
     RequestMetricsRingBuffer metrics = new RequestMetricsRingBuffer(cfg.getWindow(), cfg.getBucket(), 1000, System::currentTimeMillis);
-    SlowCallRing slow = new SlowCallRing(cfg.getLogBuffer(), System::currentTimeMillis);
-    ErrorRing errors = new ErrorRing(cfg.getLogBuffer(), System::currentTimeMillis);
+    SlowCallRing slow = new SlowCallRing(cfg.getLogBuffer());
+    ErrorRing errors = new ErrorRing(cfg.getLogBuffer());
     ThreadSnapshotService threads = new ThreadSnapshotService();
 
     InJvmMetricsSource ms = new InJvmMetricsSource(metrics, slow, errors);
