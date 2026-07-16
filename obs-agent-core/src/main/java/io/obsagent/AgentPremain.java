@@ -53,6 +53,7 @@ public final class AgentPremain {
         var decision = guard.allow(toolName);
         if (!decision.allowed()) return M.createObjectNode().put("error", decision.reason());
         JsonNode result = tools.call(toolName, params.path("arguments"));
+        result = scrub.scrubJson(result);
         return M.createObjectNode().set("content", result);
       }
       return null;
