@@ -33,4 +33,31 @@ class ToolRegistryTest {
     JsonNode routes = tools.call("get_routes", M.createObjectNode());
     assertThat(routes.toString()).contains("/order");
   }
+
+  @Test
+  void toolsGracefullyDegradeWhenSourcesMissing() {
+    SourceRegistry reg = new SourceRegistry(List.of(), List.of(), List.of(), List.of());
+    ToolRegistry tools = new ToolRegistry();
+    ReadOnlyTools.registerAll(tools, reg, new ThreadSnapshotService());
+
+    // Test recent_metrics
+    JsonNode recentMetricsRes = tools.call("recent_metrics", M.createObjectNode());
+    assertThat(recentMetricsRes.has("error")).isTrue();
+
+    // Test slow_calls
+    JsonNode slowCallsRes = tools.call("slow_calls", M.createObjectNode());
+    assertThat(slowCallsRes.has("error")).isTrue();
+
+    // Test recent_errors
+    JsonNode recentErrorsRes = tools.call("recent_errors", M.createObjectNode());
+    assertThat(recentErrorsRes.has("error")).isTrue();
+
+    // Test get_routes
+    JsonNode getRoutesRes = tools.call("get_routes", M.createObjectNode());
+    assertThat(getRoutesRes.has("error")).isTrue();
+
+    // Test search_logs (already had null check)
+    JsonNode searchLogsRes = tools.call("search_logs", M.createObjectNode());
+    assertThat(searchLogsRes.has("error")).isTrue();
+  }
 }

@@ -16,6 +16,7 @@ public final class ReadOnlyTools {
       "Recent request metrics for a route (in-JVM ring buffer).",
       schema(new String[]{"route","string"}, new String[]{"window_seconds","integer"}),
       args -> {
+        if (reg.metrics() == null) return M.createObjectNode().put("error","metrics source not configured");
         String route = args.path("route").asText(null);
         long w = args.path("window_seconds").asLong(60);
         var s = reg.metrics().recentMetrics(null, route, Duration.ofSeconds(w));
@@ -23,12 +24,18 @@ public final class ReadOnlyTools {
       }));
     r.register(new Tool("slow_calls", "Slowest recent calls.",
       schema(new String[]{"top","integer"}),
-      args -> reg.metrics().slowCalls(args.path("top").asInt(10)).stream()
-        .map(ReadOnlyTools::toJson).collect(jsonArray())));
+      args -> {
+        if (reg.metrics() == null) return M.createObjectNode().put("error","metrics source not configured");
+        return reg.metrics().slowCalls(args.path("top").asInt(10)).stream()
+          .map(ReadOnlyTools::toJson).collect(jsonArray());
+      }));
     r.register(new Tool("recent_errors", "Recent error requests.",
       schema(new String[]{"top","integer"}),
-      args -> reg.metrics().recentErrors(args.path("top").asInt(10)).stream()
-        .map(ReadOnlyTools::toJson).collect(jsonArray())));
+      args -> {
+        if (reg.metrics() == null) return M.createObjectNode().put("error","metrics source not configured");
+        return reg.metrics().recentErrors(args.path("top").asInt(10)).stream()
+          .map(ReadOnlyTools::toJson).collect(jsonArray());
+      }));
     r.register(new Tool("search_logs", "Search in-JVM captured logs.",
       schema(new String[]{"query","string"}, new String[]{"level","string"}, new String[]{"traceId","string"}),
       args -> reg.log() == null ? M.createObjectNode().put("error","no log source")
@@ -46,7 +53,10 @@ public final class ReadOnlyTools {
       }));
     r.register(new Tool("get_routes", "Known routes with current health.",
       schema(),
-      args -> M.valueToTree(reg.topology().knownRoutes())));
+      args -> {
+        if (reg.topology() == null) return M.createObjectNode().put("error","topology source not configured");
+        return M.valueToTree(reg.topology().knownRoutes());
+      }));
   }
 
   private static JsonNode schema(String[]... props) {
