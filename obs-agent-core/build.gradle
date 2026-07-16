@@ -35,3 +35,4 @@ shadowJar {
                'Can-Retransform-Classes': 'true'
   }
 }
+

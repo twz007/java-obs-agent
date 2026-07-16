@@ -58,9 +58,16 @@ public final class JdkHttpMcpServer {
       JsonNode req = M.readTree(ex.getRequestBody());
       String method = req.path("method").asText();
       JsonNode idNode = req.has("id") ? req.get("id") : null;
+      // MCP notification (no id): no JSON-RPC response - reply 202 Accepted, empty body.
+      if (idNode == null || idNode.isNull()) {
+        ex.getResponseHeaders().add("Content-Type", "application/json");
+        ex.sendResponseHeaders(202, -1);
+        ex.getResponseBody().close();
+        return;
+      }
       JsonNode result = dispatcher.apply(method, req.path("params"));
       ObjectNode resp = M.createObjectNode().put("jsonrpc", "2.0");
-      if (idNode != null && !idNode.isNull()) resp.set("id", idNode);
+      resp.set("id", idNode);
       if (result != null) resp.set("result", result);
       else resp.set("error", err("method not found: " + method, -32601));
       write(ex, 200, resp);

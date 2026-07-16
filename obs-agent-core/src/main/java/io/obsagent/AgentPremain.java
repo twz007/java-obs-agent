@@ -2,6 +2,7 @@ package io.obsagent;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.obsagent.config.AgentConfig;
 import io.obsagent.data.ErrorRing;
 import io.obsagent.data.RequestMetricsRingBuffer;
@@ -65,7 +66,16 @@ public final class AgentPremain {
     }
 
     BiFunction<String, JsonNode, JsonNode> dispatcher = (method, params) -> {
-      if ("initialize".equals(method)) return M.createObjectNode().put("protocolVersion","2024-11-05");
+      if ("initialize".equals(method)) {
+        String proto = params != null && params.has("protocolVersion")
+            ? params.path("protocolVersion").asText("2024-11-05") : "2024-11-05";
+        ObjectNode init = M.createObjectNode();
+        init.put("protocolVersion", proto);
+        init.putObject("capabilities").putObject("tools");
+        ObjectNode info = init.putObject("serverInfo");
+        info.put("name", "obs-agent").put("version", "0.1.0");
+        return init;
+      }
       if ("tools/list".equals(method)) return tools.toolsListJson();
       if ("tools/call".equals(method)) {
         String toolName = params.path("name").asText();
