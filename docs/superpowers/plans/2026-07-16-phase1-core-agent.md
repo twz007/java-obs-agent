@@ -10,7 +10,7 @@
 
 ## Global Constraints
 
-- **Java target: 17** bytecode, built with JDK 21 toolchain. (Broadening to Java 8 for older JVMs is a follow-on; records used in source.)
+- **Java target: 17** bytecode, built with JDK 17 toolchain. (JDK 21 is not installed locally; use JDK 17.0.2 at `D:/Program Files/Java/jdk-17.0.2`, produces identical Java 17 bytecode. Broadening to Java 8 for older JVMs is a follow-on; records used in source.) **All `./gradlew` commands run with `JAVA_HOME=/d/Program Files/Java/jdk-17.0.2`** (system default is JDK 8, which cannot build Java 17).
 - **No host-classpath pollution:** the agent jar must be shaded with all deps relocated (ByteBuddy, Jackson, SLF4J). The agent's own classes load in an isolated classloader; only the premain bootstrap class touches the host.
 - **Servlet namespaces:** instrument BOTH `javax.servlet` and `jakarta.servlet`; each is a no-op if absent on classpath.
 - **Zero external store:** all Phase 1 data is in-JVM ring buffers.
@@ -83,6 +83,12 @@ java-obs-agent/
 - [ ] **Step 1: Write `settings.gradle`**
 
 ```groovy
+pluginManagement {
+  repositories { gradlePluginPortal(); mavenCentral() }
+}
+plugins {
+  id 'org.gradle.toolchains.foojay-resolver-convention' version '0.8.0'
+}
 rootProject.name = 'java-obs-agent'
 include ':obs-agent-core'
 ```
@@ -112,7 +118,7 @@ subprojects {
   java {
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
-    toolchain { languageVersion = JavaLanguageVersion.of(21) }
+    toolchain { languageVersion = JavaLanguageVersion.of(17) }
   }
 
   repositories { mavenCentral() }
@@ -167,12 +173,14 @@ build/
 .gradle/
 *.iml
 .idea/
+.superpowers/
 ```
 
-- [ ] **Step 6: Generate the Gradle wrapper**
+- [ ] **Step 6: Obtain the Gradle wrapper**
 
-Run: `gradle wrapper --gradle-version 8.7` (if `gradle` is on PATH; otherwise copy wrapper jars from any existing project or download once).
-Expected: `gradlew`, `gradlew.bat`, `gradle/wrapper/gradle-wrapper.jar` + `.properties` created.
+Copy the wrapper from the sibling project (Gradle 8.14, Tencent mirror, no proxy needed):
+`cp /e/workspace/interview-guide/gradlew /e/workspace/interview-guide/gradlew.bat /e/workspace/java-obs-agent/ && cp -r /e/workspace/interview-guide/gradle /e/workspace/java-obs-agent/`
+Expected: `gradlew`, `gradlew.bat`, `gradle/wrapper/gradle-wrapper.jar` + `.properties` present.
 
 - [ ] **Step 7: Verify empty build**
 
