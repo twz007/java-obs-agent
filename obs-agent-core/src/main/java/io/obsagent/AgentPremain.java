@@ -1,22 +1,30 @@
 package io.obsagent;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.obsagent.config.AgentConfig;
-import io.obsagent.data.*;
+import io.obsagent.data.ErrorRing;
+import io.obsagent.data.RequestMetricsRingBuffer;
+import io.obsagent.data.SlowCallRing;
 import io.obsagent.instr.ServletMetricsInstrumentation;
 import io.obsagent.mcp.JdkHttpMcpServer;
 import io.obsagent.safety.PermissionGuard;
 import io.obsagent.safety.SensitiveScrubber;
 import io.obsagent.source.SourceRegistry;
-import io.obsagent.source.injvm.*;
+import io.obsagent.source.injvm.InJvmLogSource;
+import io.obsagent.source.injvm.InJvmMetricsSource;
+import io.obsagent.source.injvm.InJvmTopologySource;
+import io.obsagent.source.injvm.LogCaptureAppender;
+import io.obsagent.source.injvm.ThreadSnapshotService;
 import io.obsagent.tools.ReadOnlyTools;
 import io.obsagent.tools.ToolRegistry;
 import java.lang.instrument.Instrumentation;
 import java.util.List;
 import java.util.function.BiFunction;
-import com.fasterxml.jackson.databind.JsonNode;
 
 public final class AgentPremain {
   private static volatile Context CONTEXT;
+  private static final ObjectMapper M = new ObjectMapper();
 
   public static void premain(String args, Instrumentation inst) {
     try { buildAndStart(args, inst); }
@@ -45,7 +53,6 @@ public final class AgentPremain {
     SensitiveScrubber scrub = new SensitiveScrubber(cfg.getScrubPatterns());
 
     BiFunction<String, JsonNode, JsonNode> dispatcher = (method, params) -> {
-      com.fasterxml.jackson.databind.ObjectMapper M = new com.fasterxml.jackson.databind.ObjectMapper();
       if ("initialize".equals(method)) return M.createObjectNode().put("protocolVersion","2024-11-05");
       if ("tools/list".equals(method)) return tools.toolsListJson();
       if ("tools/call".equals(method)) {

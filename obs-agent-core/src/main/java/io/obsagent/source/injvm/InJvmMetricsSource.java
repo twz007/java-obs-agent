@@ -1,6 +1,8 @@
 package io.obsagent.source.injvm;
 
-import io.obsagent.data.*;
+import io.obsagent.data.ErrorRing;
+import io.obsagent.data.RequestMetricsRingBuffer;
+import io.obsagent.data.SlowCallRing;
 import io.obsagent.data.model;
 import io.obsagent.source.MetricsSource;
 import java.time.Duration;

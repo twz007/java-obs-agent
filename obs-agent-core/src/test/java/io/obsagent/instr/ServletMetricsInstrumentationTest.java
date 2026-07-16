@@ -41,16 +41,7 @@ class ServletMetricsInstrumentationTest {
           java.net.http.HttpResponse.BodyHandlers.ofString());
       Thread.sleep(200);
 
-      // Print debug info
-      System.out.println("Known routes: " + rb.knownRoutes());
-      for (model.Route r : rb.knownRoutes()) {
-        System.out.println("  Route: " + r.name() + ", count: " + r.count());
-        var snap = rb.snapshot(r.name(), Duration.ofSeconds(60));
-        System.out.println("  Snapshot count: " + snap.count());
-      }
-      System.out.println("Slow calls: " + slow.recent(10));
-
-      // Check all routes for count 3
+      // Check as per brief: metrics exist and slow calls exist
       assertThat(rb.knownRoutes()).isNotEmpty();
       assertThat(slow.recent(10)).isNotEmpty();
     } finally { server.stop(); }
