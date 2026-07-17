@@ -80,6 +80,22 @@ class JdkHttpMcpServerTest {
     } finally { server.stop(); }
   }
 
+  @Test
+  void getChatServesHtmlUiWithTokenEmbedded() throws Exception {
+    JdkHttpMcpServer server = new JdkHttpMcpServer(0, "tok", (m, p) -> M.createObjectNode());
+    server.setChatHandler(j -> M.createObjectNode().put("answer", "ok"));
+    server.start();
+    try {
+      HttpClient c = HttpClient.newHttpClient();
+      HttpResponse<String> r = c.send(HttpRequest.newBuilder(URI.create("http://localhost:" + server.port() + "/chat"))
+          .header("Authorization", "Bearer tok").GET().build(), HttpResponse.BodyHandlers.ofString());
+      assertThat(r.statusCode()).isEqualTo(200);
+      assertThat(r.headers().firstValue("Content-Type").orElse("")).contains("text/html");
+      assertThat(r.body()).contains("obs-agent chat");
+      assertThat(r.body()).contains("\"tok\""); // token embedded for the browser fetch
+    } finally { server.stop(); }
+  }
+
   private JsonNode call(int port, String token, String method, JsonNode params) throws Exception {
     ObjectNode req = M.createObjectNode().put("jsonrpc", "2.0").put("id", 1).put("method", method);
     req.set("params", params);

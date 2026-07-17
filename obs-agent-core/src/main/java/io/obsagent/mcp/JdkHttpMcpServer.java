@@ -63,7 +63,14 @@ public final class JdkHttpMcpServer {
         }
       }
       if (chatHandler == null) {
-        write(ex, 404, err("chat not enabled", -32601));
+        write(ex, 404, err("chat not enabled (configure chat.apiKey)", -32601));
+        return;
+      }
+      if ("GET".equalsIgnoreCase(ex.getRequestMethod())) {
+        byte[] html = io.obsagent.chat.ChatPage.render(token).getBytes(StandardCharsets.UTF_8);
+        ex.getResponseHeaders().add("Content-Type", "text/html; charset=utf-8");
+        ex.sendResponseHeaders(200, html.length);
+        try (java.io.OutputStream os = ex.getResponseBody()) { os.write(html); }
         return;
       }
       JsonNode req = M.readTree(ex.getRequestBody());
