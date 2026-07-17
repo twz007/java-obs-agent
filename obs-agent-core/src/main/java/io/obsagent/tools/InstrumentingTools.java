@@ -17,27 +17,30 @@ public final class InstrumentingTools {
   public static void registerWatchMethod(ToolRegistry tools, MethodInstrumenter instr,
       PermissionGuard guard, SensitiveScrubber scrub) {
     tools.register(new Tool("watch_method",
-      "On-demand capture of a method's invocations (args/return/duration/exception). Instrumentation tier.",
+      "START capturing a method's invocations (args/return/duration/exception). Returns IMMEDIATELY; the watch stays active for ttl_seconds (default 10). Two-phase: after calling this, GENERATE TRAFFIC (hit the endpoint, or wait for requests), THEN call watch_results to read captures. Instrumentation tier.",
       schema(new String[][]{{"class","string"},{"method","string"},{"limit","integer"},{"ttl_seconds","integer"}}),
+      args -> {
+        var decision = guard.allow("watch_method");
+        if (!decision.allowed()) return M.createObjectNode().put("error", decision.reason());
+        String cls = args.path("class").asText();
+        String method = args.path("method").asText();
+        int limit = args.path("limit").asInt(5);
+        long ttlSec = args.path("ttl_seconds").asLong(10);
+        instr.watchMethod(cls, method, limit, Duration.ofSeconds(ttlSec));
+        return M.createObjectNode().put("status", "watching").put("class", cls).put("method", method)
+            .put("ttl_seconds", ttlSec).put("limit", limit)
+            .put("hint", "watch active for " + ttlSec + "s. Generate traffic now, then call watch_results.");
+      }));
+    tools.register(new Tool("watch_results",
+      "Read the captures collected by a prior watch_method call (same class+method).",
+      schema(new String[][]{{"class","string"},{"method","string"}}),
       args -> {
         String cls = args.path("class").asText();
         String method = args.path("method").asText();
-        var decision = guard.allow("watch_method");
-        if (!decision.allowed()) return M.createObjectNode().put("error", decision.reason());
-        boolean hasLimit = args.has("limit");
-        boolean hasTtl = args.has("ttl_seconds");
-        if (hasLimit || hasTtl) {
-          int limit = args.path("limit").asInt(5);
-          long ttlSec = args.path("ttl_seconds").asLong(10);
-          instr.watchMethod(cls, method, limit, Duration.ofSeconds(ttlSec));
-          try { Thread.sleep(Math.min(ttlSec * 1000, 2000)); } catch (InterruptedException ignored) {}
-        }
         var caps = instr.captures(cls, method);
         ObjectNode out = M.createObjectNode();
         var arr = out.putArray("captures");
-        for (var c : caps) {
-          arr.add(M.valueToTree(scrubCapture(c, scrub)));
-        }
+        for (var c : caps) arr.add(M.valueToTree(scrubCapture(c, scrub)));
         return out;
       }));
   }
@@ -45,22 +48,27 @@ public final class InstrumentingTools {
   public static void registerTraceRequest(ToolRegistry tools, MethodTracer tracer,
       PermissionGuard guard, SensitiveScrubber scrub) {
     tools.register(new Tool("trace_request",
-      "Capture a method call tree (Arthas-trace) for classes matching a pattern. Instrumentation tier.",
+      "START capturing a method call tree (Arthas-trace) for classes whose name matches a regex. Returns IMMEDIATELY; the trace stays active for ttl_seconds (default 10). Two-phase: after calling this, GENERATE TRAFFIC (hit the endpoint, or wait for requests), THEN call trace_results to read the trees. Best with a SPECIFIC class (e.g. the service/controller FQCN) - broad patterns may miss cross-class callees. Instrumentation tier.",
       schema(new String[][]{{"class_pattern","string"},{"ttl_seconds","integer"},{"limit","integer"}}),
       args -> {
         var decision = guard.allow("trace_request");
         if (!decision.allowed()) return M.createObjectNode().put("error", decision.reason());
         String pattern = args.path("class_pattern").asText();
-        long ttlSec = args.path("ttl_seconds").asLong(5);
+        long ttlSec = args.path("ttl_seconds").asLong(10);
         int limit = args.path("limit").asInt(3);
         tracer.traceMethods(pattern, ttlSec * 1000, limit);
-        try { Thread.sleep(Math.min(ttlSec * 1000, 3000)); } catch (InterruptedException ignored) {}
+        return M.createObjectNode().put("status", "tracing").put("class_pattern", pattern)
+            .put("ttl_seconds", ttlSec).put("limit", limit)
+            .put("hint", "trace active for " + ttlSec + "s. Generate traffic now, then call trace_results.");
+      }));
+    tools.register(new Tool("trace_results",
+      "Read the call trees captured by a prior trace_request call.",
+      schema(new String[][]{}),
+      args -> {
         var caps = tracer.captures();
         ObjectNode out = M.createObjectNode();
         var trees = out.putArray("trees");
-        for (var c : caps) {
-          trees.add(M.valueToTree(scrubTree(c, scrub)));
-        }
+        for (var c : caps) trees.add(M.valueToTree(scrubTree(c, scrub)));
         return out;
       }));
   }

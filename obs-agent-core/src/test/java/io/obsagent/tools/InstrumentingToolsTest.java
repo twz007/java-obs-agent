@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class InstrumentingToolsTest {
   @Test
@@ -29,5 +30,19 @@ class InstrumentingToolsTest {
     var args = new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode().put("class_pattern","X").put("ttl_seconds",5);
     JsonNode r = tools.call("trace_request", args);
     assertThat(r.path("error").asText()).contains("instrumentation disabled");
+  }
+
+  @Test
+  void traceRequestStartsAndTraceResultsReads() {
+    ToolRegistry tools = new ToolRegistry();
+    MethodTracer tracer = mock(MethodTracer.class);
+    when(tracer.captures()).thenReturn(List.of());
+    InstrumentingTools.registerTraceRequest(tools, tracer, new PermissionGuard(true), new SensitiveScrubber(List.of()));
+    var args = new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode().put("class_pattern","io.x.Y").put("ttl_seconds",5);
+    JsonNode start = tools.call("trace_request", args);
+    assertThat(start.path("status").asText()).isEqualTo("tracing");
+    assertThat(start.path("hint").asText()).contains("trace_results");
+    JsonNode res = tools.call("trace_results", new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode());
+    assertThat(res.path("trees").isArray()).isTrue();
   }
 }
