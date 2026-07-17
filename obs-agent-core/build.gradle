@@ -12,7 +12,7 @@ dependencies {
   implementation 'com.fasterxml.jackson.core:jackson-databind:2.22.1'
   compileOnly 'org.slf4j:slf4j-api:1.7.36'
   compileOnly 'javax.servlet:javax.servlet-api:4.0.1'
-  compileOnly 'jakarta.servlet:jakarta.servlet-api:6.0.0'
+  compileOnly 'jakarta.servlet:jakarta.servlet-api:6.1.0'
   compileOnly 'ch.qos.logback:logback-classic:1.4.14'
 
   testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
