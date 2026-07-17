@@ -57,10 +57,22 @@ public final class JdkHttpMcpServer {
       if (token != null && !token.isBlank()) {
         String auth = ex.getRequestHeaders().getFirst("Authorization");
         String expected = "Bearer " + token;
-        if (auth == null || !MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), auth.getBytes(StandardCharsets.UTF_8))) {
-          write(ex, 401, err("unauthorized", -32001));
-          return;
+        boolean authed = auth != null && MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), auth.getBytes(StandardCharsets.UTF_8));
+        if (!authed) {
+          // also accept ?token= query param (browser GET of the UI page can't send a Bearer header)
+          String query = ex.getRequestURI().getQuery();
+          if (query != null) {
+            for (String pair : query.split("&")) {
+              int eq = pair.indexOf('=');
+              if (eq > 0 && "token".equals(pair.substring(0, eq))
+                  && MessageDigest.isEqual(token.getBytes(StandardCharsets.UTF_8),
+                    java.net.URLDecoder.decode(pair.substring(eq + 1), StandardCharsets.UTF_8).getBytes(StandardCharsets.UTF_8))) {
+                authed = true; break;
+              }
+            }
+          }
         }
+        if (!authed) { write(ex, 401, err("unauthorized", -32001)); return; }
       }
       if (chatHandler == null) {
         write(ex, 404, err("chat not enabled (configure chat.apiKey)", -32601));

@@ -96,6 +96,23 @@ class JdkHttpMcpServerTest {
     } finally { server.stop(); }
   }
 
+  @Test
+  void getChatAcceptsTokenQueryParamForBrowser() throws Exception {
+    JdkHttpMcpServer server = new JdkHttpMcpServer(0, "tok", (m, p) -> M.createObjectNode());
+    server.setChatHandler(j -> M.createObjectNode().put("answer", "ok"));
+    server.start();
+    try {
+      HttpClient c = HttpClient.newHttpClient();
+      HttpResponse<String> ok = c.send(HttpRequest.newBuilder(URI.create("http://localhost:" + server.port() + "/chat?token=tok"))
+          .GET().build(), HttpResponse.BodyHandlers.ofString());
+      assertThat(ok.statusCode()).isEqualTo(200);
+      assertThat(ok.body()).contains("obs-agent chat");
+      HttpResponse<String> bad = c.send(HttpRequest.newBuilder(URI.create("http://localhost:" + server.port() + "/chat?token=wrong"))
+          .GET().build(), HttpResponse.BodyHandlers.ofString());
+      assertThat(bad.statusCode()).isEqualTo(401);
+    } finally { server.stop(); }
+  }
+
   private JsonNode call(int port, String token, String method, JsonNode params) throws Exception {
     ObjectNode req = M.createObjectNode().put("jsonrpc", "2.0").put("id", 1).put("method", method);
     req.set("params", params);
