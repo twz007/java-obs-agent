@@ -7,6 +7,7 @@ import java.util.function.Function;
 
 public final class AgentConfig {
   private final int port;
+  private final String host;
   private final String token;
   private final Duration window;
   private final Duration bucket;
@@ -21,11 +22,11 @@ public final class AgentConfig {
   private final String chatBaseUrl;
   private final String chatModel;
 
-  private AgentConfig(int port, String token, Duration window, Duration bucket,
+  private AgentConfig(int port, String host, String token, Duration window, Duration bucket,
       Duration slowThreshold, int logBuffer, boolean enableInstrumentation,
       int watchLimit, Duration watchTtl, List<String> scrubPatterns,
       boolean chatEnabled, String chatApiKey, String chatBaseUrl, String chatModel) {
-    this.port = port; this.token = token; this.window = window; this.bucket = bucket;
+    this.port = port; this.host = host; this.token = token; this.window = window; this.bucket = bucket;
     this.slowThreshold = slowThreshold; this.logBuffer = logBuffer;
     this.enableInstrumentation = enableInstrumentation; this.watchLimit = watchLimit;
     this.watchTtl = watchTtl; this.scrubPatterns = List.copyOf(scrubPatterns);
@@ -37,6 +38,7 @@ public final class AgentConfig {
 
   public static AgentConfig parseWithEnv(String args, Function<String,String> envLookup) {
     int port = 9000;
+    String host = "127.0.0.1";
     String token = null;
     Duration window = Duration.ofSeconds(300);
     Duration bucket = Duration.ofSeconds(1);
@@ -57,6 +59,7 @@ public final class AgentConfig {
         try {
           switch (k) {
             case "port" -> port = Integer.parseInt(v);
+            case "host" -> host = v;
             case "token" -> token = v;
             case "window" -> window = parseDuration(v, k);
             case "bucket" -> bucket = parseDuration(v, k);
@@ -87,7 +90,9 @@ public final class AgentConfig {
     }
     String envToken = envLookup.apply("OBSAGENT_TOKEN");
     if (envToken != null) token = envToken;
-    return new AgentConfig(port, token, window, bucket, slowThreshold, logBuffer,
+    String envHost = envLookup.apply("OBSAGENT_HOST");
+    if (envHost != null) host = envHost;
+    return new AgentConfig(port, host, token, window, bucket, slowThreshold, logBuffer,
         enableInstrumentation, watchLimit, watchTtl, scrubPatterns, chatEnabled,
         chatApiKey, chatBaseUrl, chatModel);
   }
@@ -105,6 +110,7 @@ public final class AgentConfig {
   }
 
   public int getPort() { return port; }
+  public String getHost() { return host; }
   public String getToken() { return token; }
   public Duration getWindow() { return window; }
   public Duration getBucket() { return bucket; }

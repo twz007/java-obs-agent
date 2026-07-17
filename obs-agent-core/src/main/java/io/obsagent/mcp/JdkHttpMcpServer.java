@@ -16,7 +16,9 @@ import java.util.function.Function;
 
 public final class JdkHttpMcpServer {
   private static final ObjectMapper M = new ObjectMapper();
+  private static final int MAX_BODY_BYTES = 2 * 1024 * 1024; // 2MB request-body cap (DoS hardening)
   private final int configuredPort;
+  private final String host;
   private final String token;
   private final BiFunction<String, JsonNode, JsonNode> dispatcher;
   private Function<JsonNode, JsonNode> chatHandler;
@@ -24,6 +26,11 @@ public final class JdkHttpMcpServer {
   private ExecutorService executor;
 
   public JdkHttpMcpServer(int port, String token, BiFunction<String, JsonNode, JsonNode> dispatcher) {
+    this("127.0.0.1", port, token, dispatcher);
+  }
+
+  public JdkHttpMcpServer(String host, int port, String token, BiFunction<String, JsonNode, JsonNode> dispatcher) {
+    this.host = (host == null || host.isBlank()) ? "127.0.0.1" : host;
     this.configuredPort = port; this.token = token; this.dispatcher = dispatcher;
   }
 
@@ -32,7 +39,7 @@ public final class JdkHttpMcpServer {
   }
 
   public synchronized void start() throws IOException {
-    server = HttpServer.create(new InetSocketAddress(configuredPort), 0);
+    server = HttpServer.create(new InetSocketAddress(host, configuredPort), 0);
     server.createContext("/mcp", this::handle);
     server.createContext("/chat", this::handleChat);
     executor = java.util.concurrent.Executors.newFixedThreadPool(4);
@@ -85,12 +92,13 @@ public final class JdkHttpMcpServer {
         try (java.io.OutputStream os = ex.getResponseBody()) { os.write(html); }
         return;
       }
-      JsonNode req = M.readTree(ex.getRequestBody());
+      JsonNode req = readJson(ex);
       JsonNode result = chatHandler.apply(req);
       write(ex, 200, result);
     } catch (Throwable t) {
+      t.printStackTrace(System.err);
       ObjectNode resp = M.createObjectNode();
-      resp.set("error", err("server error: " + t.getMessage(), -32603));
+      resp.set("error", err("server error", -32603));
       write(ex, 200, resp);
     }
   }
@@ -105,7 +113,7 @@ public final class JdkHttpMcpServer {
           return;
         }
       }
-      JsonNode req = M.readTree(ex.getRequestBody());
+      JsonNode req = readJson(ex);
       String method = req.path("method").asText();
       JsonNode idNode = req.has("id") ? req.get("id") : null;
       // MCP notification (no id): no JSON-RPC response - reply 202 Accepted, empty body.
@@ -122,14 +130,23 @@ public final class JdkHttpMcpServer {
       else resp.set("error", err("method not found: " + method, -32601));
       write(ex, 200, resp);
     } catch (Throwable t) {
+      t.printStackTrace(System.err);
       ObjectNode resp = M.createObjectNode().put("jsonrpc", "2.0");
-      resp.set("error", err("server error: " + t.getMessage(), -32603));
+      resp.set("error", err("server error", -32603));
       write(ex, 200, resp);
     }
   }
 
   private ObjectNode err(String msg, int code) {
     return M.createObjectNode().put("code", code).put("message", msg);
+  }
+
+  private static JsonNode readJson(HttpExchange ex) throws IOException {
+    byte[] body = ex.getRequestBody().readNBytes(MAX_BODY_BYTES + 1);
+    if (body.length > MAX_BODY_BYTES) {
+      throw new IOException("request body too large (limit " + MAX_BODY_BYTES + " bytes)");
+    }
+    return M.readTree(body);
   }
 
   private void write(HttpExchange ex, int code, JsonNode body) throws IOException {

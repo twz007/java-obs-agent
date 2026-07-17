@@ -1,5 +1,7 @@
 # java-obs-agent
 
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE) [![中文文档](https://img.shields.io/badge/README-中文-red)](README.zh-CN.md)
+
 A **framework-agnostic Java observability sidecar agent** — drop a single `-javaagent` jar onto any Java (Servlet) service, then **chat with it** (via a built-in web UI, an MCP client like Claude Code, or curl) to understand the service's live state: request volume, latency, slow calls, errors, logs, thread dumps, method-level traces.
 
 It's the thing between **Arthas** (in-JVM diagnostics, no AI/aggregation) and **SkyWalking** (APM with distributed traces, no conversational agent) — plus the **Datadog Bits AI** pattern (chat-with-your-service), but self-hosted and attachable to a single JVM.
@@ -42,12 +44,12 @@ PID=$(netstat -ano | grep LISTENING | grep ":8080" | head -1 | awk '{print $NF}'
 JAVA_HOME="/d/Program files/graalvm-jdk-21_windows-x64_bin/graalvm-jdk-21.0.11+9.1"
 JAR="E:/workspace/java-obs-agent/obs-agent-core/build/libs/obs-agent-core-0.1.0-all.jar"
 ARGS='port=9911,token=tok,enableInstrumentation=true,chat.apiKey=<YOUR_LLM_KEY>,chat.base_url=<https://...>,chat.model=<glm-4|gpt-4o-mini|...>'
-"$JAVA_HOME/bin/java" --add-modules jdk.attach -cp .superpowers/sdd Attach "$PID" "$JAR" "$ARGS"
+"$JAVA_HOME/bin/java" --add-modules jdk.attach -cp scripts Attach "$PID" "$JAR" "$ARGS"
 ```
 
 The agent starts an MCP server + (optional) chat UI on port `9911` inside the target JVM. It stays until the JVM restarts.
 
-> The `Attach` helper is a one-liner using `com.sun.tools.attach.VirtualMachine.loadAgent` (the `agentmain` entry point). Find it at `.superpowers/sdd/Attach.java`. To use it, compile once: `"$JAVA_HOME/bin/javac" --add-modules jdk.attach -d .superpowers/sdd .superpowers/sdd/Attach.java`.
+> The `Attach` helper is a one-liner using `com.sun.tools.attach.VirtualMachine.loadAgent` (the `agentmain` entry point). It ships at `scripts/Attach.java`. To use it, compile once: `"$JAVA_HOME/bin/javac" --add-modules jdk.attach -d scripts scripts/Attach.java`.
 
 ### 2b. Or attach at JVM startup (`-javaagent`, persistent across restarts)
 
@@ -80,11 +82,12 @@ curl -X POST http://localhost:9911/mcp \
 
 ## Configuration
 
-All config is in the agent args (comma-separated `key=value`), optionally overridden by env vars (`OBSAGENT_PORT`, `OBSAGENT_TOKEN`).
+All config is in the agent args (comma-separated `key=value`), optionally overridden by env vars (`OBSAGENT_PORT`, `OBSAGENT_HOST`, `OBSAGENT_TOKEN`).
 
 | Key | Default | Description |
 |---|---|---|
 | `port` | 9000 | MCP + chat HTTP port |
+| `host` | `127.0.0.1` | Network interface to bind. Defaults to loopback (**not** exposed). Set `0.0.0.0` only behind a firewall/reverse proxy **and** with `token` set. |
 | `token` | (none → no auth) | MCP/chat Bearer token. **Set it** if the port is exposed beyond localhost. |
 | `window` | 300s | Metrics/log retention window |
 | `bucket` | 1s | Metrics time bucket |

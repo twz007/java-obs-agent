@@ -113,7 +113,7 @@ public final class AgentPremain {
       }
       return null;
     };
-    JdkHttpMcpServer server = new JdkHttpMcpServer(cfg.getPort(), cfg.getToken(), dispatcher);
+    JdkHttpMcpServer server = new JdkHttpMcpServer(cfg.getHost(), cfg.getPort(), cfg.getToken(), dispatcher);
     if (cfg.isChatEnabled()) {
       LlmClient llm = new LlmClient(
         cfg.getChatBaseUrl(),

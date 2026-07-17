@@ -1,5 +1,23 @@
+# build artifacts
 build/
 .gradle/
 *.iml
 .idea/
+
+# local agent working dir (task briefs / review diffs - not for public release)
 .superpowers/
+
+# never commit secrets / local env
+*.env
+*.env.*
+!*.env.example
+*.key
+*.pem
+*.p12
+*.jks
+*.keystore
+
+# editor / OS
+.vscode/
+*.swp
+.DS_Store
