@@ -19,8 +19,8 @@ dependencies {
   testImplementation 'org.mockito:mockito-core:5.11.0'
   testImplementation 'org.assertj:assertj-core:3.25.3'
   testImplementation 'ch.qos.logback:logback-classic:1.4.14'
-  testImplementation 'org.eclipse.jetty:jetty-server:11.0.20'
-  testImplementation 'org.eclipse.jetty:jetty-servlet:11.0.20'
+  testImplementation 'org.eclipse.jetty:jetty-server:12.1.11'
+  testImplementation 'org.eclipse.jetty:jetty-servlet:12.1.11'
 }
 
 shadowJar {
