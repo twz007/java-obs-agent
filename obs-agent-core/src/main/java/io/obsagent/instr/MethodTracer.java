@@ -24,13 +24,19 @@ public final class MethodTracer {
     CLOCK = clock;
   }
 
+  private net.bytebuddy.agent.builder.ResettableClassFileTransformer resolution;
+
   public synchronized void traceMethods(String classPatternRegex, long ttlMs, int limit) {
+    // Reset any prior trace install first - otherwise repeated trace_request calls stack ByteBuddy
+    // transformers (advice fires N times -> duplicate/nested captures).
+    if (resolution != null) {
+      try { resolution.reset(inst, AgentBuilder.RedefinitionStrategy.RETRANSFORMATION); } catch (Throwable t) {
+        java.util.logging.Logger.getLogger("obs-agent").log(java.util.logging.Level.WARNING, "trace reset failed", t);
+      }
+    }
     TraceState st = new TraceState(CLOCK.getAsLong() + ttlMs, limit);
     STATE = st;
-    // AgentBuilder.installOn with RETRANSFORMATION retransforms matching already-loaded classes
-    // (same as ServletMetricsInstrumentation). No explicit retransformClasses loop - that's a heavy
-    // JVMTI safepoint op per class and can hang on a live app.
-    new AgentBuilder.Default()
+    resolution = new AgentBuilder.Default()
         .disableClassFormatChanges()
         .with(AgentBuilder.RedefinitionStrategy.RETRANSFORMATION)
         .type(ElementMatchers.nameMatches(classPatternRegex))
@@ -43,7 +49,8 @@ public final class MethodTracer {
   }
 
   public synchronized void uninstall() {
-    STATE = null; // advice no-ops when STATE null
+    STATE = null;
+    if (resolution != null) { try { resolution.reset(inst, AgentBuilder.RedefinitionStrategy.RETRANSFORMATION); } catch (Throwable ignored) {} resolution = null; }
   }
 
   public static final class TraceState {
