@@ -26,7 +26,7 @@
 ## 构建
 
 ```bash
-JAVA_HOME="/d/Program files/graalvm-jdk-21_windows-x64_bin/graalvm-jdk-21.0.11+9.1" ./gradlew :obs-agent-core:shadowJar
+JAVA_HOME=<path-to-jdk-21> ./gradlew :obs-agent-core:shadowJar
 ```
 
 产物：`obs-agent-core/build/libs/obs-agent-core-0.1.0-all.jar`
@@ -41,8 +41,8 @@ JAVA_HOME="/d/Program files/graalvm-jdk-21_windows-x64_bin/graalvm-jdk-21.0.11+9
 PID=$(netstat -ano | grep LISTENING | grep ":8080" | head -1 | awk '{print $NF}')
 
 # 把 agent attach 进运行中的 JVM（Arthas 风格）
-JAVA_HOME="/d/Program files/graalvm-jdk-21_windows-x64_bin/graalvm-jdk-21.0.11+9.1"
-JAR="E:/workspace/java-obs-agent/obs-agent-core/build/libs/obs-agent-core-0.1.0-all.jar"
+JAVA_HOME=<path-to-jdk-21>
+JAR="<repo-root>/obs-agent-core/build/libs/obs-agent-core-0.1.0-all.jar"
 ARGS='port=9911,token=<请设置一个强token>,enableInstrumentation=true,chat.apiKey=<YOUR_LLM_KEY>,chat.base_url=<https://...>,chat.model=<glm-4|gpt-4o-mini|...>'
 "$JAVA_HOME/bin/java" --add-modules jdk.attach -cp scripts Attach "$PID" "$JAR" "$ARGS"
 ```
@@ -54,7 +54,7 @@ agent 会在目标 JVM 内、端口 `9911` 上启动 MCP server +（可选）聊
 ### 2b. 或在 JVM 启动时附加（`-javaagent`，重启后仍生效）
 
 ```bash
-java -javaagent:E:/workspace/java-obs-agent/obs-agent-core/build/libs/obs-agent-core-0.1.0-all.jar=port=9911,token=<强token>,enableInstrumentation=true -jar your-app.jar
+java -javaagent:<repo-root>/obs-agent-core/build/libs/obs-agent-core-0.1.0-all.jar=port=9911,token=<强token>,enableInstrumentation=true -jar your-app.jar
 ```
 
 ---
@@ -216,7 +216,7 @@ curl -X POST http://localhost:9911/mcp \
 
 **ByteBuddy 跨包访问包私有成员 `IllegalAccessError`** —— advice 内联到其它包的目标类里，访问的成员必须是 `public static`。所有 advice 都用 try/catch 包裹（如 `MethodTracer`）。同包内访问不受此限；跨包则受限于 JVM 的跨包可见性。
 
-**始终用 JDK 21 跑 `./gradlew`**（JDK 17 可编译但工具链锁定 21；JDK 8 不行）。始终 `JAVA_HOME="/d/Program files/graalvm-jdk-21_windows-x64_bin/graalvm-jdk-21.0.11+9.1"`。
+**始终用 JDK 21 跑 `./gradlew`**（JDK 17 可编译但工具链锁定 21；JDK 8 不行）。始终 `JAVA_HOME=<path-to-jdk-21>`。
 
 **重新 attach 第二个 agent 不生效** —— 第一次 attach 的类已被系统 classloader 加载；`loadAgent` 不会重定义它们。重启目标 JVM + 只 attach 一次。
 

@@ -26,8 +26,8 @@ Attach the agent to a running Java service (no restart needed — dynamic attach
 ### 1. Build
 
 ```bash
-cd E:/workspace/java-obs-agent
-JAVA_HOME="/d/Program files/graalvm-jdk-21_windows-x64_bin/graalvm-jdk-21.0.11+9.1" ./gradlew :obs-agent-core:shadowJar
+cd <repo-root>
+JAVA_HOME=<path-to-jdk-21> ./gradlew :obs-agent-core:shadowJar
 ```
 
 Produces `obs-agent-core/build/libs/obs-agent-core-0.1.0-all.jar` (shaded + relocated ByteBuddy/Jackson; slf4j uses the host's). Use the `-all` jar (has the manifest + deps); not the plain one.
@@ -41,8 +41,8 @@ Produces `obs-agent-core/build/libs/obs-agent-core-0.1.0-all.jar` (shaded + relo
 PID=$(netstat -ano | grep LISTENING | grep ":8080" | head -1 | awk '{print $NF}')
 
 # attach the agent into the running JVM (Arthas-style)
-JAVA_HOME="/d/Program files/graalvm-jdk-21_windows-x64_bin/graalvm-jdk-21.0.11+9.1"
-JAR="E:/workspace/java-obs-agent/obs-agent-core/build/libs/obs-agent-core-0.1.0-all.jar"
+JAVA_HOME=<path-to-jdk-21>
+JAR="<repo-root>/obs-agent-core/build/libs/obs-agent-core-0.1.0-all.jar"
 ARGS='port=9911,token=tok,enableInstrumentation=true,chat.apiKey=<YOUR_LLM_KEY>,chat.base_url=<https://...>,chat.model=<glm-4|gpt-4o-mini|...>'
 "$JAVA_HOME/bin/java" --add-modules jdk.attach -cp scripts Attach "$PID" "$JAR" "$ARGS"
 ```
@@ -54,7 +54,7 @@ The agent starts an MCP server + (optional) chat UI on port `9911` inside the ta
 ### 2b. Or attach at JVM startup (`-javaagent`, persistent across restarts)
 
 ```bash
-java -javaagent:E:/workspace/java-obs-agent/obs-agent-core/build/libs/obs-agent-core-0.1.0-all.jar=port=9911,token=tok,enableInstrumentation=true -jar your-app.jar
+java -javaagent:<repo-root>/obs-agent-core/build/libs/obs-agent-core-0.1.0-all.jar=port=9911,token=tok,enableInstrumentation=true -jar your-app.jar
 ```
 
 Use this if you want the agent resident from boot (survives restarts). Dynamic attach (above) is for ad-hoc diagnosis without restart.
@@ -224,7 +224,7 @@ When `chat.apiKey` is unset, only MCP is exposed (chat UI returns 404).
 
 **ByteBuddy advice silently does nothing (empty captures, no error)** — the advice accesses package-private members from a cross-package target → `IllegalAccessError` swallowed by the try/catch → returns null. Advice logic must be in `public static` methods (e.g. `onEnter`/`onExit`) so the inlined advice only calls public methods. The unit test passes (same-package test class) but live cross-package targets fail — always verify on a fresh JVM with a real cross-package target.
 
-**Build fails with JDK issues** — system `java` is JDK 8; the project needs JDK 21. Always run `./gradlew` with `JAVA_HOME="/d/Program files/graalvm-jdk-21_windows-x64_bin/graalvm-jdk-21.0.11+9.1"`.
+**Build fails with JDK issues** — system `java` is JDK 8; the project needs JDK 21. Always run `./gradlew` with `JAVA_HOME=<path-to-jdk-21>`.
 
 **Re-attaching a second agent doesn't apply new code** — the first attach's classes are already loaded by the system classloader; `loadAgent` won't redefine them. Restart the target JVM + attach once.
 
